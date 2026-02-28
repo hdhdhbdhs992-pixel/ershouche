@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>🚗 车友朋友圈助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * { -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background: #F2F2F7;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC',
+                         'Helvetica Neue', Arial, sans-serif;
+        }
+
+        /* 输入框 */
+        .input-box {
+            border: 1.5px solid #E5E5EA;
+            border-radius: 14px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            background: #fff;
+        }
+        .input-box:focus {
+            outline: none;
+            border-color: #FF6B35;
+            box-shadow: 0 0 0 4px rgba(255, 107, 53, 0.10);
+        }
+
+        /* 生成按钮 */
+        .btn-fire {
+            background: linear-gradient(135deg, #FF6B35 0%, #FF3D5C 100%);
+            box-shadow: 0 8px 32px rgba(255, 80, 60, 0.38);
+            border-radius: 18px;
+            transition: transform 0.15s, box-shadow 0.15s;
+            -webkit-user-select: none;
+        }
+        .btn-fire:active { transform: scale(0.96); box-shadow: 0 4px 16px rgba(255,80,60,0.28); }
+        .btn-fire:disabled { opacity: 0.65; transform: none; }
+
+        /* 结果卡片 */
+        .result-card {
+            background: #fff;
+            border-radius: 20px;
+            box-shadow: 0 2px 16px rgba(0,0,0,0.06);
+        }
+
+        /* 版本标签 */
+        .tag-a { background: #EEF4FF; color: #3B82F6; }
+        .tag-b { background: #F0FDF4; color: #16A34A; }
+        .tag-c { background: #FFF7ED; color: #EA580C; }
+
+        /* 复制按钮 */
+        .copy-btn {
+            transition: background 0.15s, transform 0.12s;
+            -webkit-user-select: none;
+        }
+        .copy-btn:active { transform: scale(0.90); }
+
+        /* 文案展示 */
+        .copy-text {
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.85;
+        }
+
+        /* Loading 动画 */
+        @keyframes floatBounce {
+            0%, 100% { transform: translateY(0); opacity: 1; }
+            50%       { transform: translateY(-6px); opacity: 0.6; }
+        }
+        .loading-icon { animation: floatBounce 1.4s ease-in-out infinite; }
+
+        /* 渐入动画 */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(16px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        .fade-up { animation: fadeUp 0.4s ease both; }
+        .fade-up-d1 { animation-delay: 0.05s; }
+        .fade-up-d2 { animation-delay: 0.12s; }
+        .fade-up-d3 { animation-delay: 0.19s; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div class="max-w-lg mx-auto px-4 pt-10 pb-20">
+
+        <!-- ── 头部 ── -->
+        <header class="text-center mb-8">
+            <div class="text-5xl mb-3">🚗</div>
+            <h1 class="text-2xl font-bold text-gray-900 tracking-tight">车友朋友圈助手</h1>
+            <p class="text-gray-400 text-sm mt-2 leading-relaxed">
+                输入车型和车况，AI 自动生成高转化卖车文案
+            </p>
+        </header>
+
+        <!-- ── 输入区 ── -->
+        <section class="bg-white rounded-2xl p-5 mb-4" style="box-shadow:0 2px 16px rgba(0,0,0,0.06)">
+            <label class="block text-sm font-semibold text-gray-700 mb-3">📋 粘贴车辆信息</label>
+            <textarea
+                id="carInput"
+                class="input-box w-full p-4 text-gray-800 text-sm resize-none"
+                rows="9"
+                placeholder="例如：
+
+🚗 最新到店
+21年丰田凯美瑞 2.5L 自动挡
+个人一手车，无事故无泡水
+里程8.6万公里，原版漆
+保险到明年3月，审车无忧
+裸车价12.8万，小刀可谈
+有意向直接电话或私信：138xxxxxxxx"
+            ></textarea>
+            <p class="text-xs text-gray-300 mt-2 text-right">信息越详细，文案越精准 ✨</p>
+        </section>
+
+        <!-- ── 生成按钮 ── -->
+        <button id="generateBtn" onclick="handleGenerate()"
+            class="btn-fire w-full py-4 text-white font-bold text-lg mb-6">
+            🔥 一键生成高级文案
+        </button>
+
+        <!-- ── 加载态 ── -->
+        <div id="loadingState" class="hidden text-center py-10">
+            <div class="loading-icon text-4xl mb-3">✨</div>
+            <p class="text-gray-400 text-sm">AI 正在创作中，请稍候…</p>
+        </div>
+
+        <!-- ── 错误态 ── -->
+        <div id="errorState" class="hidden bg-red-50 border border-red-200 rounded-2xl p-4 mb-4">
+            <p class="text-red-500 text-sm font-semibold" id="errorTitle">⚠️ 生成失败</p>
+            <p id="errorMsg" class="text-red-400 text-xs mt-1"></p>
+            <button id="retryBtn" onclick="handleGenerate()" class="hidden mt-3 bg-red-500 text-white text-xs font-semibold px-4 py-2 rounded-full">
+                重试
+            </button>
+        </div>
+
+        <!-- ── 结果区 ── -->
+        <div id="resultsArea" class="hidden space-y-4">
+
+            <!-- 版本 A -->
+            <div class="result-card p-5 fade-up fade-up-d1">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="tag-a px-3 py-1 rounded-full text-xs font-bold">版本 A</span>
+                        <span class="text-xs text-gray-400">机械素养 &amp; 保值</span>
+                    </div>
+                    <button onclick="copyText('versionA', this)"
+                        class="copy-btn flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded-full text-xs text-gray-500 font-medium">
+                        📋 复制
+                    </button>
+                </div>
+                <div id="versionA" class="copy-text text-gray-700 text-sm"></div>
+            </div>
+
+            <!-- 版本 B -->
+            <div class="result-card p-5 fade-up fade-up-d2">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="tag-b px-3 py-1 rounded-full text-xs font-bold">版本 B</span>
+                        <span class="text-xs text-gray-400">面子 &amp; 生活方式</span>
+                    </div>
+                    <button onclick="copyText('versionB', this)"
+                        class="copy-btn flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded-full text-xs text-gray-500 font-medium">
+                        📋 复制
+                    </button>
+                </div>
+                <div id="versionB" class="copy-text text-gray-700 text-sm"></div>
+            </div>
+
+            <!-- 版本 C -->
+            <div class="result-card p-5 fade-up fade-up-d3">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="tag-c px-3 py-1 rounded-full text-xs font-bold">版本 C</span>
+                        <span class="text-xs text-gray-400">稀缺 &amp; 限时逼单</span>
+                    </div>
+                    <button onclick="copyText('versionC', this)"
+                        class="copy-btn flex items-center gap-1 bg-gray-100 px-3 py-1.5 rounded-full text-xs text-gray-500 font-medium">
+                        📋 复制
+                    </button>
+                </div>
+                <div id="versionC" class="copy-text text-gray-700 text-sm"></div>
+            </div>
+
+        </div>
+
+
+    </div>
+
+    <script>
+    /* ================================================================
+       🔑  API 配置区
+    ================================================================ */
+    const API_KEY = "sk-cca4fd6b4676408da7b64e6107cb7f3d";   // DeepSeek API Key
+
+    // 可选: "deepseek-chat"（V3，最快）或 "deepseek-reasoner"（R1，更深度）
+    const MODEL   = "deepseek-chat";
+    /* ================================================================ */
+
+    const API_URL = "https://api.deepseek.com/v1/chat/completions";
+
+    // ── 系统提示词（隐藏在 API 调用里，用户不可见）──
+    const SYSTEM_PROMPT = `你是一个顶级的二手车销售文案大师。用户会输入的车况信息，你需要输出 3 个版本的微信朋友圈文案。要求带适当的 Emoji，排版清晰空行。版本A强调机械素养和保值；版本B强调这辆车能带来的面子和生活方式；版本C强调稀缺性和催促私信。
+
+必须严格按下面格式输出（方括号标签保留，内容替换）：
+
+【版本A】
+（在此写版本A的文案内容）
+
+【版本B】
+（在此写版本B的文案内容）
+
+【版本C】
+（在此写版本C的文案内容）`;
+
+    // ── 主逻辑 ──
+    async function handleGenerate() {
+        const input = document.getElementById('carInput').value.trim();
+
+        if (!input) {
+            shakeTextarea();
+            return;
+        }
+        if (!API_KEY || API_KEY.startsWith("YOUR_")) {
+            alert('⚠️ 请先填写 API Key！');
+            return;
+        }
+
+        setLoading(true);
+        hideResults();
+        hideError();
+
+        try {
+            const res = await fetch(API_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${API_KEY}`
+                },
+                body: JSON.stringify({
+                    model: MODEL,
+                    messages: [
+                        { role: 'system', content: SYSTEM_PROMPT },
+                        { role: 'user',   content: input }
+                    ],
+                    temperature: 0.92,
+                    max_tokens: 1800
+                })
+            });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData?.error?.message || `HTTP 错误 ${res.status}`);
+            }
+
+            const data = await res.json();
+            const rawText = data?.choices?.[0]?.message?.content || '';
+
+            if (!rawText) throw new Error('AI 返回内容为空，请重试。');
+
+            renderResults(rawText);
+
+        } catch (err) {
+            showError(err.message);
+            console.error('[API Error]', err);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    // ── 解析 AI 返回并渲染 ──
+    function renderResults(text) {
+        const extract = (label) => {
+            // 匹配 【版本X】 到下一个 【 或结尾
+            const re = new RegExp(`【${label}】([\\s\\S]*?)(?=【|$)`, 'i');
+            const m  = text.match(re);
+            return m ? m[1].trim() : '';
+        };
+
+        const vA = extract('版本A');
+        const vB = extract('版本B');
+        const vC = extract('版本C');
+
+        document.getElementById('versionA').textContent = vA || fallbackSection(text, 0);
+        document.getElementById('versionB').textContent = vB || fallbackSection(text, 1);
+        document.getElementById('versionC').textContent = vC || fallbackSection(text, 2);
+
+        const area = document.getElementById('resultsArea');
+        area.classList.remove('hidden');
+
+        // 让动画每次都重新触发
+        area.querySelectorAll('.fade-up').forEach(el => {
+            el.style.animation = 'none';
+            el.offsetHeight;                   // reflow
+            el.style.animation = '';
+        });
+
+        setTimeout(() => {
+            area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 100);
+    }
+
+    // 若标签解析失败，按段落平均切割作为兜底
+    function fallbackSection(text, idx) {
+        const parts = text.split(/\n\n{2,}/).filter(s => s.trim());
+        const size  = Math.ceil(parts.length / 3);
+        return parts.slice(idx * size, idx * size + size).join('\n\n').trim()
+            || '（未能解析，请重试）';
+    }
+
+    // ── 一键复制 ──
+    async function copyText(elId, btn) {
+        const text = document.getElementById(elId).textContent;
+        const original = btn.innerHTML;
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                // 兼容 http / 旧浏览器
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.cssText = 'position:fixed;opacity:0;';
+                document.body.appendChild(ta);
+                ta.focus(); ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            btn.innerHTML = '✅ 已复制';
+            btn.classList.add('bg-green-100', 'text-green-600');
+        } catch {
+            btn.innerHTML = '❌ 复制失败';
+        }
+
+        setTimeout(() => {
+            btn.innerHTML = original;
+            btn.classList.remove('bg-green-100', 'text-green-600');
+        }, 2200);
+    }
+
+    // ── UI 工具函数 ──
+    function setLoading(on) {
+        document.getElementById('loadingState').classList.toggle('hidden', !on);
+        const btn = document.getElementById('generateBtn');
+        btn.disabled = on;
+        btn.textContent = on ? '✨ 生成中…' : '🔥 一键生成高级文案';
+    }
+    function hideResults() { document.getElementById('resultsArea').classList.add('hidden'); }
+    function hideError() {
+        document.getElementById('errorState').classList.add('hidden');
+        document.getElementById('retryBtn').classList.add('hidden');
+    }
+
+    // 从错误信息里提取建议等待秒数
+    function parseRetrySeconds(msg) {
+        const m = msg.match(/retry in\s+([\d.]+)\s*s/i);
+        return m ? Math.ceil(parseFloat(m[1])) : 0;
+    }
+
+    function showError(msg) {
+        const isRateLimit = /quota|rate.?limit|429|retry in/i.test(msg);
+        const retryAfter  = parseRetrySeconds(msg);
+
+        const titleEl = document.getElementById('errorTitle');
+        const msgEl   = document.getElementById('errorMsg');
+        const retryBtn = document.getElementById('retryBtn');
+
+        if (isRateLimit) {
+            titleEl.textContent = '⏳ 请求太频繁，稍等一下';
+            msgEl.textContent   = retryAfter
+                ? `免费套餐每分钟有次数限制，${retryAfter} 秒后可自动重试。`
+                : '免费套餐每分钟有次数限制，请稍后再点一次。';
+
+            if (retryAfter > 0) {
+                // 倒计时自动重试
+                let left = retryAfter;
+                retryBtn.textContent = `${left}s 后自动重试…`;
+                retryBtn.disabled = true;
+                retryBtn.classList.remove('hidden');
+                const timer = setInterval(() => {
+                    left--;
+                    retryBtn.textContent = left > 0 ? `${left}s 后自动重试…` : '立即重试';
+                    if (left <= 0) {
+                        clearInterval(timer);
+                        retryBtn.disabled = false;
+                        retryBtn.textContent = '立即重试';
+                        handleGenerate();   // 自动触发重试
+                    }
+                }, 1000);
+            } else {
+                retryBtn.textContent = '重试';
+                retryBtn.disabled = false;
+                retryBtn.classList.remove('hidden');
+            }
+        } else {
+            titleEl.textContent = '⚠️ 生成失败';
+            msgEl.textContent   = msg;
+            retryBtn.classList.add('hidden');
+        }
+
+        document.getElementById('errorState').classList.remove('hidden');
+    }
+    function shakeTextarea() {
+        const el = document.getElementById('carInput');
+        el.style.transition = 'transform 0.08s';
+        const seq = [6, -6, 4, -4, 2, -2, 0];
+        let i = 0;
+        const t = setInterval(() => {
+            el.style.transform = `translateX(${seq[i++]}px)`;
+            if (i >= seq.length) { clearInterval(t); el.style.transform = ''; }
+        }, 60);
+        el.focus();
+    }
+
+    // Ctrl / Cmd + Enter 快捷键
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('carInput').addEventListener('keydown', e => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleGenerate();
+        });
+    });
+    </script>
+
+</body>
+</html>
